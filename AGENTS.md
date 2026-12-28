@@ -1,6 +1,6 @@
 # AGENTS.md
 
-This file provides guidance to Codex (Codex.ai/code) when working with code in this repository.
+This file provides guidance to AI coding agents (Codex / Claude Code / AtomCode 等) when working with code in this repository.
 
 ## 项目概述
 
@@ -17,6 +17,8 @@ mica-admin 是基于 [mica](https://gitee.com/596392912/mica) 工具集的低代
 
 > **`mica-admin-uniapp/` 不进 Maven**：它是独立的 npm/pnpm 工程，与 `mica-admin-web/` 平级。
 > 三者放在同一 git 仓库是为了 AI 编码时能"看见完整上下文",便于跨模块协作。
+
+`.agents/skills/` 下有三套开发配方 skill（`mica-admin-backend` / `mica-admin-web` / `mica-admin-uniapp`），对应模块编码时先加载对应 skill，不要凭空发明 CRUD 套路。
 
 ## 工作准则(必读)
 
@@ -103,12 +105,10 @@ pnpm build:analyze     # 构建并分析包体积
 - 框架：Vue 3.5 + Naive UI 2.44 + Vite 6 + TypeScript 5.7 + Tailwind CSS 4 + Pinia 3。
 - **包管理**：pnpm workspace，Vben 源码本地化到 `vben/packages/*`、`vben/core/*`、`vben/tailwind-config/`。`vite.config.ts` 中的 `vbenResolver()` 插件负责解析 `@vben/*`、`@vben-core/*`、`@vben/common-ui/es/*`、`@vben/plugins/*` 等别名到本地路径。
 - **后端联调**：dev server 通过 `/api` 代理到 `http://localhost:8080`。
-- **认证流程已针对 mica-admin 后端定制**：
-  - `src/store/auth-mica-admin.ts` + `src/api/core/auth-mica-admin.ts`
-  - 登录顺序：获取 RSA 公钥 (`GET /api/auth/public-key`) → 获取算术验证码 (`GET /api/auth/captcha`) → `POST /api/session`（密码 RSA 加密，form-urlencoded）→ `GET /api/auth/info` → `GET /api/auth/menus`。
-  - **不要**修改 `src/api/core/auth.ts`（Vben 默认实现），mica-admin 适配一律放在 `auth-mica-admin.*`。
-- **响应处理**：`src/api/request.ts` 中 `defaultResponseInterceptor({ successCode: 0, codeField: 'code', dataField: 'data' })` —— **注意：mica-admin 成功 code = 0**，与一般 Vben 模板不同。
-- **模块路由**：`src/router/routes/modules/`（dashboard、system、monitor、tools、components）。动态路由由 `src/router/access.ts` 的 `generateAccessible()` 基于后端菜单生成，配合 `import.meta.glob('../views/**/*.vue')` 自动匹配页面组件。
+- **认证流程已针对 mica-admin 后端定制**（直接实现在 `src/store/auth.ts` + `src/api/core/auth.ts`，无单独 `auth-mica-admin.*` 文件）：
+  - 登录顺序：获取 RSA 公钥 (`GET /api/auth/public-key`) → 获取算术验证码 (`GET /api/auth/captcha`) → `POST /api/session`（密码 RSA 加密，form-urlencoded，字段 `username`/`password`/`validateCodeId`/`validateCode`/`rememberMe`）→ `GET /api/auth/info` → `GET /api/auth/menus`。
+- **响应处理**：`src/api/request.ts` 是手写 axios 封装（`createApi()` / `api` / `parsePage()` / `pickData()`），**不使用** Vben 的 `defaultResponseInterceptor`。成功响应直接返回数据体（无 R 包装）；失败才包装为 `{ code: 非0, msg }`；请求 config 加 `skipErrorHandler: true` 可跳过全局错误弹窗。详见"注意事项"的响应约定。
+- **路由**：静态路由只有 `src/router/routes/core.ts`（原 `routes/modules/` 目录已删除，不要在那里新增静态路由）。业务页面全部走后端动态路由：`src/router/access.ts` 的 `generateAccessible()` 拉取 `GET /api/auth/menus` 后配合 `import.meta.glob('../views/**/*.vue')` 匹配页面组件。
 - **i18n**：`src/locales/langs/{zh-CN,en-US}/`，通过 `vue-i18n` 引用。
 - **API 接口层**：手写维护在 `src/api/<module>/<res>.ts`（类型 `interface` + 请求函数）。**无 swagger 代码生成**，后端改字段需手工同步；可用 `/doc.html` 核对。
 
@@ -117,8 +117,8 @@ pnpm build:analyze     # 构建并分析包体积
 - **框架**:uniapp x(Vue 3 + Vite)+ TypeScript + Pinia + Vite。
 - **UI**:uni-ui 或 uView Plus(按需引入,跨端一致)。
 - **后端联调**:dev server 通过 `/api` 代理到 `http://localhost:8080`(同 Web 端)。
-- **认证**:复用 mica-admin-web 的 `auth-mica-admin.ts` 逻辑,密码走 RSA + 算术验证码。
-- **响应**:`code = 0` 表示成功(同 mica-admin-web)。
+- **认证**:与 Web 端同一套 RSA + 算术验证码流程,实现在 `src/modules/auth/` + `src/utils/rsa.ts`(JSEncrypt;App 端缺 `atob`/`btoa` 时需补 polyfill)。
+- **响应**:`src/utils/request.ts` 手写封装(基于 `uni.request`),响应约定同 Web 端——成功直接返回数据体,失败 `R{ code: 非0, msg }`。
 - **目录规范**:
   - `src/modules/auth/` — 登录(通用,不修改)
   - `src/modules/{业务}/` — 业务模块
@@ -143,7 +143,7 @@ App:
 
 - **Linux systemd 脚本**：`script/start.sh`。服务目录约定 `/www/server/${SERVER_NAME}/${SERVER_NAME}.jar`，命令 `start.sh 服务名 {startd|restartd|stopd}`。脚本会自动写入 `/etc/systemd/system/${SERVER_NAME}.service` 并 `enable`。
 - **一键发布**：仓库根 `deploy.sh`（`mvn clean package -Pprod -U -Dmaven.test.skip=true` → scp jar 与 `start.sh` 到远端 host `tx` → 远端执行 `restartd` → 清理本地 prod 包）。
-- **App 发布**:`mica-admin-uniapp/` 走各平台商店上架流程(不在 deploy.sh 范围内)。可在 `.github/workflows/uniapp-build.yml` 配置独立 CI。
+- **App 发布**:`mica-admin-uniapp/` 走各平台商店上架流程(不在 deploy.sh 范围内)。仓库当前没有 `.github/workflows`，如需 App CI 需自行创建。
 
 ## 前置依赖
 
@@ -166,11 +166,15 @@ App:
 ## 注意事项
 
 - 前端工作**不要**直接改 `vben/` 内的"包对包"导入路径（别名由 `vbenResolver()` 接管，改了反而破坏解析）。
-- `vben/` 内**不要**使用 Tailwind `@apply`（已通过 `scripts/fix-apply.mjs` 批量转纯 CSS）。
+- `vben/` 内**不要**使用 Tailwind `@apply`（历史遗留已批量转为纯 CSS，新增代码继续遵守；原 `scripts/fix-apply.mjs` 已移除）。
 - 业务侧 RBAC：路由/菜单/按钮权限通过后端 `sys_menu` + `sys_role_menu` 控制，前端通过 `v-permission` 自定义指令与动态路由消费。
 - README 中 TODO 列表（数据权限）尚未实现，新增需求前先确认是否落在该 TODO。
-- 后端成功响应 `code = 0`（非 200），前端拦截器已适配；新写接口时保持一致。
+- **响应约定**（Web/App 一致，新写接口必须保持）：成功响应**直接返回数据体，无 `R{code,msg,data}` 包装**——分页返回 MyBatis-Plus IPage 扁平结构 `{ records: [...], total }`，对象/列表直接返回 JSON。失败才由 `R.throwFail(ApiCode.*)` / `framework.config.MicaAdminExceptionTranslator` 包装为 `{ code: 非0, msg, data: null }` 且 HTTP 状态码同步设置。Web 端用 `parsePage()` 解析分页；uniapp 端自动识别 R 包装。
 
 ### mica-admin-uniapp(App)
 
 - **二次开发只新增不修改**:`src/modules/extension/` 是二次开发预留目录,通用模块(`auth/`、`profile/` 等)**不要修改**。
+
+## 本文件维护规则
+
+项目结构、构建/测试命令、架构边界、开发约定或本文件记录的其它事实发生变化时，**在同一次变更中更新本文件**：直接把旧陈述替换为当前事实，不要追加历史变更记录。详细的事故报告、基准数据、迁移过程放在 `docs/` 等链接文档中，仅相关时阅读。子模块细则分别在 `mica-admin-web/AGENTS.md` 与 `mica-admin-uniapp/AGENTS.md`，同样遵守本规则。

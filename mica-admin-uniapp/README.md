@@ -33,7 +33,7 @@ src/
 ├── stores/               # 全局 store
 │   └── auth.ts
 ├── utils/
-│   ├── request.ts        # 网络请求封装(code = 0 适配)
+│   ├── request.ts        # 网络请求封装(成功裸 body / 失败 R 非0 适配)
 │   ├── rsa.ts            # RSA 加密(密码)
 │   ├── storage.ts        # 持久化
 │   ├── format.ts         # 日期格式化
@@ -151,9 +151,9 @@ registerCard({
 
 ## 注意事项
 
-- **生产前必须替换 RSA 加密**:`src/utils/rsa.ts` 当前为占位实现,生产前请引入 `jsencrypt` 并配置真实公钥。
+- **RSA 加密**:`src/utils/rsa.ts` 已用 `jsencrypt` 实现;App 端如缺 `atob`/`btoa` 需补 polyfill。
 - **Tabbar 图标**:`static/tabbar/` 下 4 个 PNG 需替换为设计稿(详见 [static/README.md](static/README.md))。
-- **响应格式**:后端成功 `code = 0`(非 200),`utils/request.ts` 已适配。
+- **响应格式**:成功直接返回数据体,失败包装 `R{ code: 非0, msg }`,`utils/request.ts` 已适配。
 
 ## License
 

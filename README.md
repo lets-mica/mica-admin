@@ -55,9 +55,9 @@ git switch java8
 
 ---
 
-## 🖼️ 在线演示
+## 🖼️ 在线演示（已关闭访问）
 
-👉 **<https://admin.dreamlu.net>**
+👉 **<~~https://admin.dreamlu.net~~>**
 
 |   账号    |    密码    | 角色 |
 |:-------:|:--------:| :--: |
@@ -85,7 +85,7 @@ mica-admin/                                  # mono-repo (单 git 仓库)
 │       ├── modules/auth        登录 (通用)
 │       └── modules/extension   二次开发只新增
 │
-├── .claude/skills/                          # AI 编码 Skills (三端各一份)
+├── .agents/skills/                          # AI 编码 Skills (三端各一份)
 │   ├── mica-admin-backend/    后端 CRUD 模块套路
 │   ├── mica-admin-web/        Web 端页面套路
 │   └── mica-admin-uniapp/     App 端页面套路
@@ -170,7 +170,7 @@ strategyConfig.addInclude("sys_user", "sys_role");
 
 ### 5. 🤖 内置 AI 编码 Skills
 
-`.claude/skills/` 下沉淀了**三端各一份**的编码套路,AI 会按任务自动加载对应 skill,
+`.agents/skills/` 下沉淀了**三端各一份**的编码套路,AI 会按任务自动加载对应 skill,
 写出来的代码直接符合本项目约定(分层、权限码、分页、菜单挂载),不用每次重复交代。
 详见 [AI 辅助开发 Skills](#-ai-辅助开发-skills)。
 
@@ -231,7 +231,7 @@ mvn clean package -Pprod -U -Dmaven.test.skip=true
 ## 🤖 AI 辅助开发 Skills
 
 项目把三端的开发套路沉淀成了 [Claude Code Skills](https://docs.claude.com/en/docs/claude-code/skills),
-放在 `.claude/skills/`,**随仓库一起提交**,团队共享。
+放在 `.agents/skills/`,**随仓库一起提交**,团队共享。
 
 ### 有哪些
 
@@ -273,17 +273,17 @@ AI 会自动读取 `mica-admin-backend` + `mica-admin-web` 两个 skill,然后�
 
 这些都是从现有代码里逆推出来的、AI 不看约定就一定会写错的地方:
 
-- 后端**成功响应 `code = 0`**(不是 200),写操作返回 `void`,不要手工包 `R.success()`
+- 后端**成功响应直接返回数据体**(无 `R{code,msg}` 包装),失败才包装 `{ code: 非0, msg }`;写操作返回 `void`,不要手工包 `R.success()`
 - Web 端分页要用 `parsePage()` 把 `IPage` 的 `records` 归一成 `list`;App 端**直接消费 `records`**(没有 `parsePage`)
 - Web 端别名是 `#/`,App 端是 `@/`
 - 表格多选用 `:checked-row-keys`,**不是** `:selection`
 - **前端不写静态路由**,新页面靠后端 `sys_menu` 下发
 - 全局拦截器已弹错误提示,业务 `catch` 里不要重复 toast
-- 不改 `vben/` 内的导入路径、不在 `vben/` 内用 `@apply`、不改 `src/api/core/auth.ts`
+- 不改 `vben/` 内的导入路径、不在 `vben/` 内用 `@apply`;登录流程就在 `src/api/core/auth.ts` + `src/store/auth.ts` 中定制
 
 ### 扩展自己的 Skill
 
-新建 `.claude/skills/<你的skill名>/SKILL.md`,frontmatter 写清 `name` 和 `description`
+新建 `.agents/skills/<你的skill名>/SKILL.md`,frontmatter 写清 `name` 和 `description`
 (description 要说明**什么时候该用**,这决定了能否被自动召回):
 
 ```markdown
@@ -300,10 +300,9 @@ description: Use when ... 覆盖 xxx 场景
 
 ### 用别的 AI 工具？
 
-Skill 是 Claude Code 的机制。其他工具请读这两份等价规则:
+`.agents/skills/` 下的 skill 是通用格式,各 AI 工具(Claude Code / Codex / AtomCode 等)均可读取。等价规则见:
 
-- [AGENTS.md](AGENTS.md) —— 仓库级编码规范(Codex / Cursor 等通用格式)
-- [CLAUDE.md](CLAUDE.md) —— 架构说明与全局约定
+- [AGENTS.md](AGENTS.md) —— 仓库级编码规范与架构约定(AI 编码助手统一入口)
 
 ---
 
@@ -313,9 +312,9 @@ Skill 是 Claude Code 的机制。其他工具请读这两份等价规则:
 | :-- | :-- | :-- |
 | [docs/database/mysql.sql](docs/database/mysql.sql) | 运维 | 数据库结构 |
 | [mica-admin-uniapp/AGENTS.md](mica-admin-uniapp/AGENTS.md) | App 二次开发 | 通用模块不修改原则 |
-| [AGENTS.md](AGENTS.md) | AI 编码助手 | 仓库级编码规范 |
-| [CLAUDE.md](CLAUDE.md) | AI 编码助手 | 架构说明与全局约定 |
-| [.claude/skills/](.claude/skills/) | AI 编码助手 | 三端编码套路 + 可复制模板 |
+| [AGENTS.md](AGENTS.md) | AI 编码助手 | 仓库级编码规范与架构约定 |
+| [mica-admin-web/AGENTS.md](mica-admin-web/AGENTS.md) | Web 前端开发 | Vben 本地化架构与约定 |
+| [.agents/skills/](.agents/skills/) | AI 编码助手 | 三端编码套路 + 可复制模板 |
 
 ---
 
@@ -326,7 +325,7 @@ PR 永远欢迎 🙏
 1. Fork → 2. Feature Branch → 3. Commit → 4. PR
 2. 后端改动请补单测 (`mvn test -Dtest=ClassName#methodName`)
 3. 前端改动请跑 `pnpm typecheck` + `pnpm lint`
-4. 若引入了新的编码套路或改了既有约定,请同步更新 `.claude/skills/` 下对应的 skill
+4. 若引入了新的编码套路或改了既有约定,请同步更新 `.agents/skills/` 下对应的 skill
 
 ## 📜 开源协议
 

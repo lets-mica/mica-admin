@@ -1,10 +1,10 @@
-# CLAUDE.md
+# AGENTS.md
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+This file provides guidance to AI coding agents when working with code in this repository.（仓库级规范见根目录 `AGENTS.md`）
 
 ## 项目概述
 
-`new-ui` 是 mica-admin 项目的前端工程，从 `mica-admin-web`（Vue 2 + Element UI）改造为 **Vben Admin 5.x**（Vue 3 + Naive UI + Vite）。这是独立的 Vite 项目（非 monorepo），不通过 `@vben/*` npm 包安装，而是将源码完整提取到 `vben/` 目录作为 workspace package，通过本地别名解析。
+`mica-admin-web` 是 mica-admin 项目的前端工程，从旧版（Vue 2 + Element UI）改造为 **Vben Admin 5.x**（Vue 3 + Naive UI + Vite）。这是独立的 Vite 项目（非 monorepo），不通过 `@vben/*` npm 包安装，而是将源码完整提取到 `vben/` 目录作为 workspace package，通过本地别名解析。
 
 源项目参考：`E:\codes\ai\vue-vben-admin`（完整 pnpm monorepo）。
 
@@ -69,7 +69,6 @@ new-ui/
 │   ├── packages/                # 14 个 @vben/* 包
 │   ├── core/                    # 12 个 @vben-core/* 包
 │   └── tailwind-config/         # tailwind 主题配置
-└── scripts/                     # 构建/转换脚本
 ```
 
 ## 关键架构与约定
@@ -89,7 +88,7 @@ new-ui/
 
 ### 2. 认证流程（mica-admin 特有）
 
-后端 mica-admin 与 Vben 默认认证不兼容，已在 `src/api/core/auth-mica-admin.ts` 和 `src/store/auth.ts` 中适配：
+后端 mica-admin 与 Vben 默认认证不兼容，认证已直接实现在 `src/api/core/auth.ts` 和 `src/store/auth.ts` 中：
 
 | 步骤 | 接口 | 说明 |
 |------|------|------|
@@ -100,21 +99,18 @@ new-ui/
 | 5. 菜单 | `GET /api/auth/menus` | 返回树形菜单数据 |
 | 6. 登出 | `GET /api/logout` | 清理公钥缓存 |
 
-`authLogin(params, onSuccess, useMicaAdminLogin=true)` — 调用 mica-admin 登录流程；`useMicaAdminLogin=false` 时使用 Vben 默认登录。
+`authLogin(params, onSuccess?)` — `src/store/auth.ts` 中的 mica-admin 登录流程。
 
 ### 3. API 响应格式
 
-后端 mica-admin 返回**两种格式**（成功无包装，失败有包装），`src/api/request.ts` 中的 `defaultResponseInterceptor` 处理：
+后端 mica-admin 响应约定：**成功直接返回数据体，无 `R{code,msg,data}` 包装**（分页为 IPage 扁平 `{ records, total }`；对象/列表直接 JSON）；失败才包装为 `{ code: 非0, msg }` 或标准 Spring 错误。
 
-```ts
-defaultResponseInterceptor({
-  codeField: 'code',
-  dataField: 'data',
-  successCode: 0,  // 注意：mica-admin 成功 code = 0
-})
-```
+`src/api/request.ts` 是手写 axios 封装（**不使用** Vben `defaultResponseInterceptor`）：
 
-**分页响应**统一为 `{ list: [], total: 0 }` 格式，业务 API 文件需要自行转换（如 `src/api/system/user.ts` 中的 `getUserList` 处理 `records`/`data`/array 多种格式）。
+- `createApi()` / `api`：带 Bearer token 注入 + 全局错误处理（401 弹窗跳登录、403/超时/msg 提示），`get/post/put/delete` 直接返回 response body。
+- `parsePage()`：把 `{records,total}` / `{list,total}` / 纯数组统一解析为 `{ list, total }`。
+- `pickData()`：提取 `data` 字段，仅供非标接口使用。
+- 请求 config 加 `{ skipErrorHandler: true }` 可跳过全局错误弹窗。
 
 ### 4. 路由系统
 
@@ -159,7 +155,7 @@ defaultResponseInterceptor({
 - **Tailwind CSS 4** + **Naive UI** 主题系统
 - 全局样式：`src/styles/global.css` + `src/styles/theme.css`
 - CSS 变量：通过 `--foreground`, `--primary`, `--accent` 等 HSL 值定义
-- **不要**在 `vben/` 包内使用 `@apply`（已通过 `scripts/fix-apply.mjs` 批量转换为纯 CSS）
+- **不要**在 `vben/` 包内使用 `@apply`（历史遗留已批量转为纯 CSS，原转换脚本已移除）
 
 ### 9. 关键文件清单
 
@@ -170,9 +166,9 @@ defaultResponseInterceptor({
 | `src/main.ts` | 应用入口 |
 | `src/bootstrap.ts` | 启动顺序 |
 | `src/app.vue` | 根组件 |
-| `src/api/request.ts` | 全局请求拦截器（token 注入、错误处理、token 刷新） |
-| `src/store/auth.ts` | 登录/登出/获取用户信息 |
-| `src/api/core/auth-mica-admin.ts` | mica-admin 登录 API |
+| `src/api/request.ts` | axios 封装（token 注入、全局错误处理、parsePage） |
+| `src/store/auth.ts` | 登录/登出/获取用户信息（mica-admin 流程） |
+| `src/api/core/auth.ts` | mica-admin 认证 API（公钥/验证码/登录/菜单） |
 | `src/router/guard.ts` | 路由权限守卫 |
 | `src/router/access.ts` | 动态路由生成 |
 | `src/adapter/naive.ts` | Naive UI discrete API |
@@ -211,7 +207,7 @@ API 文件应统一处理分页响应（参考 `src/api/system/user.ts` 的 `get
 
 ### 修改登录流程
 
-**不要**改 `src/api/core/auth.ts`（Vben 默认）。mica-admin 相关修改在 `src/api/core/auth-mica-admin.ts`。
+登录流程直接实现在 `src/api/core/auth.ts` + `src/store/auth.ts`（已是 mica-admin 定制版，仓库中无单独的 `auth-mica-admin.*` 文件）。
 
 ### 接口类型
 
@@ -219,4 +215,4 @@ API 文件应统一处理分页响应（参考 `src/api/system/user.ts` 的 `get
 
 ## 已知问题与历史
 
-详见 `PLAN.md`、`MIGRATION.md`、`VIEW_MIGRATION_PLAN.md`。
+无（原 `PLAN.md` / `MIGRATION.md` / `VIEW_MIGRATION_PLAN.md` 迁移文档已删除；Vben→Naive UI 迁移已完成）。

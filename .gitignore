@@ -13,6 +13,7 @@
 bin/
 
 ### IntelliJ IDEA ###
+.openidea
 .idea
 out/
 *.iws
@@ -27,9 +28,8 @@ nbdist/
 .nb-gradle/
 
 ### AI Code ###
-.agents
 .codegraph
-.claude/settings.local.json
+.claude
 .opencode
 -p
 
